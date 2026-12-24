@@ -20,6 +20,8 @@ version: 2
 updates:
   # The crate itself.
   - package-ecosystem: cargo
+    assignees:
+      - DrJesseGlass
     directory: /
     schedule:
       interval: weekly
@@ -75,6 +77,8 @@ updates:
   # crate (Cargo.toml, `exclude`). It takes the crate by path, and ci.yml
   # checks it on wasm32, so it stays on the versions the crate uses.
   - package-ecosystem: cargo
+    assignees:
+      - DrJesseGlass
     directory: /examples/simple_counter
     schedule:
       interval: monthly
@@ -94,6 +98,8 @@ updates:
 
   # The workflows' actions: release.yml publishes to crates.io on them.
   - package-ecosystem: github-actions
+    assignees:
+      - DrJesseGlass
     directory: /
     schedule:
       interval: monthly
