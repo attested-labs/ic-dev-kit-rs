@@ -172,9 +172,13 @@ pub fn is_monitoring_admin() -> Result<(), String> {
 
 /// Add a principal to the monitoring allowlist.
 ///
-/// Requires admin authorization.
+/// Requires admin authorization. The anonymous principal is not added: it
+/// is every caller who has not signed in, and the allowlist would then
+/// show the canister's metrics and logs to anyone (see
+/// [`crate::auth::Auth`]).
 pub fn add_monitoring_principal(principal: Principal) {
-    with_monitoring_auth(|auth| auth.add_principal(principal));
+    // The one refusal there is, and the list is as it was.
+    let _ = with_monitoring_auth(|auth| auth.add_principal(principal));
 }
 
 /// Remove a principal from the monitoring allowlist.
@@ -405,7 +409,11 @@ mod tests {
     #[test]
     fn test_monitoring_allowlist_lazily_initializes_and_may_be_emptied() {
         // Fresh test thread: MONITORING_AUTH is None and must not trap.
-        let p = Principal::anonymous();
+        let p = Principal::from_slice(&[7]);
+        assert!(list_monitoring_principals().is_empty());
+
+        // The anonymous principal is not one to list.
+        add_monitoring_principal(Principal::anonymous());
         assert!(list_monitoring_principals().is_empty());
 
         add_monitoring_principal(p);
@@ -418,7 +426,7 @@ mod tests {
 
     #[test]
     fn test_init_replaces_allowlist() {
-        let (a, b) = (Principal::anonymous(), Principal::from_slice(&[1]));
+        let (a, b) = (Principal::from_slice(&[7]), Principal::from_slice(&[1]));
         init_with_principals(vec![a]);
         init_from_saved(None, None, Some(vec![b]));
         assert_eq!(list_monitoring_principals(), vec![b]);

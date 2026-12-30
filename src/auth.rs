@@ -67,6 +67,9 @@ pub enum AuthError {
     /// Removing this principal would leave the authorized set empty.
     #[error("Cannot remove the last authorized principal")]
     LastPrincipal,
+    /// The anonymous principal is every caller who has not signed in.
+    #[error("Cannot authorize the anonymous principal: it is every caller who has not signed in")]
+    Anonymous,
 }
 
 /// Result type for authentication operations.
@@ -85,11 +88,21 @@ pub type AuthResult<T> = Result<T, AuthError>;
 ///
 /// ```rust
 /// # use ic_dev_kit_rs::auth::Auth;
-/// # let my_principal = candid::Principal::anonymous();
+/// # let my_principal = candid::Principal::from_slice(&[1]);
 /// let auth = Auth::new();
-/// auth.add_principal(my_principal);
+/// auth.add_principal(my_principal).unwrap();
 /// assert!(auth.is_authorized(&my_principal));
 /// ```
+///
+/// # The anonymous principal
+///
+/// The anonymous principal (`2vxsx-fae`) is every caller who has not signed
+/// in, so authorizing it would open every guarded endpoint to anyone. It is
+/// never in the set: [`Auth::add_principal`] refuses it, a list that names
+/// it ([`Auth::with_principals`], [`init_with_principals`], a restore from
+/// saved bytes) is taken without it, and [`Auth::is_authorized`] answers
+/// `false` for it whatever the set holds. A set left empty that way locks
+/// the guarded endpoints, as any empty set does.
 pub struct Auth {
     principals: RefCell<HashSet<Principal>>,
 }
@@ -103,15 +116,19 @@ impl Auth {
     }
 
     /// Create an Auth manager pre-populated with the given principals.
+    ///
+    /// The anonymous principal is left out.
     pub fn with_principals(principals: impl IntoIterator<Item = Principal>) -> Self {
         Self {
-            principals: RefCell::new(principals.into_iter().collect()),
+            principals: RefCell::new(signed_in(principals)),
         }
     }
 
     /// Check if a principal is authorized.
+    ///
+    /// Never the anonymous principal.
     pub fn is_authorized(&self, principal: &Principal) -> bool {
-        self.principals.borrow().contains(principal)
+        *principal != Principal::anonymous() && self.principals.borrow().contains(principal)
     }
 
     /// Get the current caller principal.
@@ -136,8 +153,17 @@ impl Auth {
     }
 
     /// Add a principal to the authorized set.
-    pub fn add_principal(&self, principal: Principal) {
+    ///
+    /// # Errors
+    ///
+    /// [`AuthError::Anonymous`] for the anonymous principal, which is not
+    /// added.
+    pub fn add_principal(&self, principal: Principal) -> AuthResult<()> {
+        if principal == Principal::anonymous() {
+            return Err(AuthError::Anonymous);
+        }
         self.principals.borrow_mut().insert(principal);
+        Ok(())
     }
 
     /// Remove a principal from the authorized set.
@@ -165,8 +191,10 @@ impl Auth {
     }
 
     /// Replace the entire authorized set.
+    ///
+    /// The anonymous principal is left out.
     pub fn set_principals(&self, principals: impl IntoIterator<Item = Principal>) {
-        *self.principals.borrow_mut() = principals.into_iter().collect();
+        *self.principals.borrow_mut() = signed_in(principals);
     }
 }
 
@@ -214,6 +242,7 @@ pub fn init_with_caller() {
 /// Initialize the auth system with specific principals.
 ///
 /// Useful when you need to pre-authorize multiple principals at init time.
+/// The anonymous principal is left out.
 pub fn init_with_principals(principals: Vec<Principal>) {
     AUTH.with(|a| *a.borrow_mut() = Some(Auth::with_principals(principals)));
 }
@@ -241,6 +270,14 @@ pub fn init_from_saved(saved_bytes: Option<Vec<u8>>) {
     };
 
     init_with_principals(principals);
+}
+
+/// A list of principals as a set of them, without the anonymous principal.
+fn signed_in(principals: impl IntoIterator<Item = Principal>) -> HashSet<Principal> {
+    principals
+        .into_iter()
+        .filter(|p| *p != Principal::anonymous())
+        .collect()
 }
 
 /// Error returned by the public auth functions when [`init`] was never called.
@@ -286,9 +323,10 @@ pub fn is_authorized() -> Result<(), String> {
 ///
 /// # Errors
 ///
-/// Returns an error string if auth is not initialized.
+/// Returns an error string if auth is not initialized, or if `principal` is
+/// the anonymous principal.
 pub fn add_principal(principal: Principal) -> Result<(), String> {
-    with_auth(|auth| auth.add_principal(principal))
+    with_auth(|auth| auth.add_principal(principal))?.map_err(|e| e.to_string())
 }
 
 /// Remove a principal from the authorized set.
@@ -432,10 +470,10 @@ mod tests {
     fn test_auth_manager() {
         let auth = Auth::new();
 
-        let test_principal = Principal::anonymous();
+        let test_principal = Principal::from_slice(&[7]);
 
         // Test adding principal
-        auth.add_principal(test_principal);
+        auth.add_principal(test_principal).unwrap();
         assert!(auth.is_authorized(&test_principal));
 
         // Test listing
@@ -452,7 +490,7 @@ mod tests {
 
     #[test]
     fn test_cannot_remove_last_principal() {
-        let only = Principal::anonymous();
+        let only = Principal::from_slice(&[7]);
         let other = Principal::from_slice(&[9]);
         init_with_principals(vec![only]);
 
@@ -474,10 +512,42 @@ mod tests {
 
     #[test]
     fn test_with_principals() {
-        let p = Principal::anonymous();
+        let p = Principal::from_slice(&[7]);
         let auth = Auth::with_principals([p]);
         assert!(auth.is_authorized(&p));
         assert_eq!(auth.list_principals().len(), 1);
+    }
+
+    #[test]
+    fn test_the_anonymous_principal_is_never_authorized() {
+        let (anon, p) = (Principal::anonymous(), Principal::from_slice(&[7]));
+
+        // Refused by name, and not added.
+        let auth = Auth::new();
+        assert!(matches!(
+            auth.add_principal(anon),
+            Err(AuthError::Anonymous)
+        ));
+        assert!(auth.is_empty() && !auth.is_authorized(&anon));
+
+        // A list that names it is taken without it.
+        let auth = Auth::with_principals([anon, p]);
+        assert_eq!(auth.list_principals(), vec![p]);
+        auth.set_principals(vec![anon, p]);
+        assert_eq!(auth.list_principals(), vec![p]);
+        assert!(auth.is_authorized(&p) && !auth.is_authorized(&anon));
+
+        // The module's functions, and a restore of bytes saved with it.
+        init_with_principals(vec![anon, p]);
+        assert_eq!(list_principals().unwrap(), vec![p]);
+        let err = add_principal(anon).unwrap_err();
+        assert!(err.contains("anonymous"), "{err}");
+        load_from_bytes(&candid::encode_args((vec![anon, p],)).unwrap()).unwrap();
+        assert_eq!(list_principals().unwrap(), vec![p]);
+
+        // A set of it alone is the empty set: nobody is authorized.
+        init_with_principals(vec![anon]);
+        assert!(list_principals().unwrap().is_empty());
     }
 
     #[test]

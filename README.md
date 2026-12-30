@@ -87,7 +87,7 @@ fn protected_method() {
 
 #[ic_cdk::update(guard = "auth::is_authorized")]
 fn add_admin(principal: Principal) {
-    auth::add_principal(principal).unwrap();
+    auth::add_principal(principal).unwrap(); // refuses the anonymous principal
 }
 ```
 
