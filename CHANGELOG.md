@@ -9,6 +9,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 Cargo.toml says 0.4.3; not yet published to crates.io.
 
+### Security
+
+- **auth** - the anonymous principal (`2vxsx-fae`) is never authorized.
+  It is every caller who has not signed in, so a set that held it opened
+  every endpoint behind `auth::is_authorized` to anyone, and
+  `authorize_principal` (from `export_auth_endpoints!`) took it like any
+  other. `add_principal` now refuses it; a list that names it
+  (`Auth::with_principals`, `Auth::set_principals`, `init_with_principals`,
+  `load_from_bytes`, `init_from_saved`) is taken without it; and
+  `Auth::is_authorized` answers `false` for it whatever the set holds. The
+  monitoring allowlist (`telemetry::add_monitoring_principal`) is the same
+  set and leaves it out the same way. A
+  canister whose saved set held only the anonymous principal comes back
+  from an upgrade with an empty set: reinstall or restore a signed-in
+  principal through its own upgrade path.
+
+### Changed
+
+- **auth** - `Auth::add_principal` returns `AuthResult<()>` where it
+  returned `()`, with `AuthError::Anonymous` as the new refusal. The
+  module-level `auth::add_principal` keeps its signature.
+
 ### Added
 
 - **ingress** (feature `ingress`) - the ingress filter for
