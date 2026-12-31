@@ -8,13 +8,13 @@ Published on [crates.io](https://crates.io/crates/ic-dev-kit-rs). Add to your `C
 
 ```toml
 [dependencies]
-ic-dev-kit-rs = "0.4"
+ic-dev-kit-rs = "0.5"
 
 # Enable optional features (most common)
-ic-dev-kit-rs = { version = "0.4", features = ["storage", "telemetry"] }
+ic-dev-kit-rs = { version = "0.5", features = ["storage", "telemetry"] }
 
 # ML features (add "storage" too if you use model_server)
-ic-dev-kit-rs = { version = "0.4", features = ["text-generation", "storage"] }
+ic-dev-kit-rs = { version = "0.5", features = ["text-generation", "storage"] }
 ```
 
 Requires Rust 1.94 or newer (`candle-core` 0.11 needs it on aarch64).

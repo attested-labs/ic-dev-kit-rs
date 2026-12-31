@@ -7,7 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-Cargo.toml says 0.4.3; not yet published to crates.io.
+## [0.5.0] - 2026-12-31
+
+0.4.3 as published accepts the anonymous principal as an authorized one:
+a canister that has no guard of its own against it should move to this
+release.
 
 ### Security
 
@@ -30,6 +34,8 @@ Cargo.toml says 0.4.3; not yet published to crates.io.
 - **auth** - `Auth::add_principal` returns `AuthResult<()>` where it
   returned `()`, with `AuthError::Anonymous` as the new refusal. The
   module-level `auth::add_principal` keeps its signature.
+
+## [0.4.3] - 2026-12-08
 
 ### Added
 
